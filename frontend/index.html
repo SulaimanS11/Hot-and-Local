@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fergie Storefront Portal</title>
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand" id="brand">
+    <span class="brand-mark">📍</span>
+    <div class="brand-text">
+      <h1>Fergie Storefront Portal</h1>
+      <span id="townNickname">The Stone Town on the Bannock</span>
+    </div>
+  </div>
+  <div class="search-wrap">
+    <input id="searchInput" type="search" placeholder='Search shops, items ("coffee"), streets, or vibes...' autocomplete="off">
+  </div>
+  <div id="categoryPills" class="pills" aria-label="Category filters"></div>
+  <div class="topbar-actions">
+    <button id="rateShopBtn" class="btn btn-primary" type="button">🎙️ Rate a Shop</button>
+    <div class="role-switcher" id="roleSwitcher"></div>
+    <button id="adminQueueBtn" class="btn btn-accent hidden" type="button">📋 Admin Queue <span id="pendingBadge" class="badge">15</span></button>
+  </div>
+</header>
+
+<main id="split">
+  <section id="leftPanel">
+    <div id="listHeader" class="list-header">
+      <h2 id="listTitle">All Fergie Shops</h2>
+      <span id="storeCount" class="muted"></span>
+    </div>
+    <div id="storeList" class="store-list" aria-live="polite"></div>
+    <div id="storefrontDrawer" class="drawer hidden"></div>
+  </section>
+  <section id="rightPanel">
+    <div class="map-toolbar">
+      <button id="toggleHeatBtn" class="btn btn-ghost" type="button">🔥 Toggle Heatmap</button>
+      <button id="recenterBtn" class="btn btn-ghost" type="button">⌖ Recenter Fergie</button>
+    </div>
+    <div id="mapFallback"></div>
+    <div id="fergieMap" role="application" aria-label="Interactive Fergie map"></div>
+  </section>
+</main>
+
+<!-- Voice modal -->
+<div id="voiceModal" class="modal hidden" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="Rate a shop by voice">
+    <header class="modal-head">
+      <h2>🎙️ Voice Recommendation</h2>
+      <button class="close-btn" data-close="voiceModal" type="button" aria-label="Close">✕</button>
+    </header>
+    <div id="voiceHintBadge" class="hint-badge hidden"></div>
+    <p class="muted small">Talk about a Fergie shop and the items you love. We'll structure it for you to confirm.</p>
+    <div class="voice-controls">
+      <button id="startRecBtn" class="btn btn-primary" type="button">🎙️ Start Recording</button>
+      <button id="stopRecBtn" class="btn btn-danger hidden" type="button">⏹️ Stop Recording</button>
+      <span id="recStatus" class="rec-status"></span>
+    </div>
+    <label class="sr-only" for="transcriptBox">Transcript</label>
+    <textarea id="transcriptBox" rows="4" placeholder='...or type / paste your recommendation here, e.g. "Stopped by Bannock Bakehouse on Market Square — the butter tarts are incredible."'></textarea>
+    <div class="voice-actions">
+      <button id="reanalyzeBtn" class="btn btn-ghost hidden" type="button">🔄 Re-Analyze</button>
+    </div>
+    <div id="demoChips" class="chips">
+      <button class="chip" data-utterance="ch1" type="button">☕ New Shop: Sunrise Cafe (Step 1: Coffee)</button>
+      <button class="chip" data-utterance="ch2" type="button">🍪 Merge +1: Sunrise Cafe (Step 2: Coffee + Cookie + Patio)</button>
+      <button class="chip" data-utterance="ch3" type="button">🥧 Existing Bakery: Bannock Bakehouse (Butter Tart + Sourdough)</button>
+      <button class="chip" data-utterance="ch4" type="button">🎻 Existing Pub: The Thistle &amp; Thorn (Whisky + Fiddle Night)</button>
+    </div>
+    <div id="voicePreview" class="preview hidden"></div>
+    <div class="voice-submit-row">
+      <button id="confirmSubmitBtn" class="btn btn-primary" type="button" disabled>Confirm &amp; Submit Recommendation</button>
+    </div>
+  </div>
+</div>
+
+<!-- Owner facts modal -->
+<div id="ownerModal" class="modal hidden" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="Edit address, hours and contact">
+    <header class="modal-head">
+      <h2>✏️ Edit Address, Hours &amp; Contact</h2>
+      <button class="close-btn" data-close="ownerModal" type="button" aria-label="Close">✕</button>
+    </header>
+    <p class="muted small">Leave a field blank to keep it unchanged. Only these factual details are owner-editable — community reviews and item endorsements are never editable here.</p>
+    <form id="ownerFactsForm" class="owner-form">
+      <label>Full address <input id="ofAddress" type="text" placeholder="24 Queen Street, Downtown, Fergie, ON"></label>
+      <label>Hours summary <input id="ofHours" type="text" placeholder="Mon-Sat 7am–4pm"></label>
+      <label>Phone <input id="ofPhone" type="text" placeholder="+1-519-555-0100"></label>
+      <label>Website <input id="ofWebsite" type="url" placeholder="https://example.com"></label>
+      <label>Owner note <textarea id="ofNote" rows="3" placeholder="A short announcement from the owner"></textarea></label>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Save Owner Facts</button>
+        <span id="ownerSaveStatus" class="muted small"></span>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Admin queue drawer -->
+<div id="adminModal" class="modal hidden" aria-hidden="true">
+  <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-label="Admin review queue">
+    <header class="modal-head">
+      <h2>📋 Admin Review Queue <span id="queueCountBadge"></span></h2>
+      <button class="close-btn" data-close="adminModal" type="button" aria-label="Close">✕</button>
+    </header>
+    <p class="muted small">Approve or reject pending community recommendations and business ownership claims. Approvals merge instantly into storefronts and the map.</p>
+    <div id="queueList" class="queue-list"></div>
+  </div>
+</div>
+
+<!-- Confirm dialog for claim -->
+<div id="claimModal" class="modal hidden" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="Claim this business">
+    <header class="modal-head">
+      <h2>🔑 Claim This Business</h2>
+      <button class="close-btn" data-close="claimModal" type="button" aria-label="Close">✕</button>
+    </header>
+    <p class="muted small">Claims are reviewed by a Fergie admin. Once verified you can edit your shop's address, hours, phone, website, and owner note.</p>
+    <form id="claimForm" class="owner-form">
+      <label>Claim note <textarea id="claimNote" rows="3" placeholder="How can the admin verify you own this business?">I am the owner of this business in Fergie.</textarea></label>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Submit Claim</button>
+        <span id="claimStatus" class="muted small"></span>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script src="/vendor/leaflet.js"></script>
+<script src="/vendor/leaflet-heat.js"></script>
+<script src="/map.js"></script>
+<script src="/voice.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
