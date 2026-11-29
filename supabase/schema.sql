@@ -62,15 +62,28 @@ create table if not exists public.review_queue (
     kind text not null check (kind in ('recommendation', 'claim')),
     status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
     submitted_by text not null references public.users(id) on delete cascade,
-    submitter_name text not null,
+    submitted_by_name text not null,
     target_store_id text,
     target_store_name text not null,
-    payload jsonb not null,
+    extraction jsonb,
+    claim_note text,
     decision_reason text,
     reviewed_by text references public.users(id) on delete set null,
     created_at timestamptz not null default now(),
     reviewed_at timestamptz
 );
+
+do $$
+begin
+    if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'review_queue' and column_name = 'submitter_name') then
+        alter table public.review_queue rename column submitter_name to submitted_by_name;
+    end if;
+    if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'review_queue' and column_name = 'payload') then
+        alter table public.review_queue drop column payload;
+    end if;
+    alter table public.review_queue add column if not exists extraction jsonb;
+    alter table public.review_queue add column if not exists claim_note text;
+end $$;
 
 create index if not exists idx_storefronts_endorsements on public.storefronts(endorsement_count desc);
 create index if not exists idx_storefront_items_store on public.storefront_items(store_id, endorsement_count desc);
@@ -84,6 +97,11 @@ alter table public.storefront_items enable row level security;
 alter table public.storefront_reviews enable row level security;
 alter table public.review_queue enable row level security;
 
+drop policy if exists "Public read storefronts" on public.storefronts;
 create policy "Public read storefronts" on public.storefronts for select using (true);
+
+drop policy if exists "Public read storefront_items" on public.storefront_items;
 create policy "Public read storefront_items" on public.storefront_items for select using (true);
+
+drop policy if exists "Public read storefront_reviews" on public.storefront_reviews;
 create policy "Public read storefront_reviews" on public.storefront_reviews for select using (true);
